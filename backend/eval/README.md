@@ -73,22 +73,50 @@ ETRI CobotCodeBench에서 썼던 방식처럼, 같은 기능을 여러 문형으
 # 규칙 기반 (API 키 불필요)
 python -m eval run --nlu rule
 
-# LLM 단독 / 하이브리드 (.env에 OPENAI_API_KEY 필요)
-python -m eval run --nlu llm --model gpt-4o-mini
-python -m eval run --nlu hybrid --model gpt-4o-mini
-
-# 온디바이스 비교: OpenAI 호환 로컬 서버 (Ollama 예시, 키 불필요)
-python -m eval run --nlu llm --model qwen2.5:3b --base-url http://localhost:11434/v1
-
 # 여러 결과를 한 리포트로 비교
-python -m eval report eval/results/rule.json eval/results/llm-gpt-4o-mini.json \
-  eval/results/hybrid-gpt-4o-mini.json --out eval/reports/compare.md
+python -m eval report eval/results/rule.json eval/results/llm-qwen3_4b.json \
+  eval/results/hybrid-qwen3_4b.json --out eval/reports/compare.md
 
 # 데이터 구성 확인
 python -m eval stats
 ```
 
 `llm` 모드는 LLM 실패 시 규칙 기반으로 넘어가지 않고 UNKNOWN으로 처리합니다. 실제 서비스 경로인 LLM 우선, 실패 시 규칙 기반은 `hybrid` 모드입니다.
+
+### 로컬 소형 모델 (비용 0원, 온디바이스 비교)
+
+Ollama의 OpenAI 호환 서버를 쓰면 API 키 없이 실행됩니다. Tool calling을 지원하는 모델(Ollama 라이브러리에서 Tools 표시)만 의미가 있습니다.
+
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3:4b          # 메모리 8GB급
+ollama pull qwen3:8b          # 메모리 16GB 이상
+
+python -m eval run --nlu llm    --model qwen3:4b --base-url http://localhost:11434/v1 --progress
+python -m eval run --nlu hybrid --model qwen3:4b --base-url http://localhost:11434/v1 --progress
+```
+
+- 로컬 엔드포인트에서는 `tool_choice`를 보내지 않습니다 (Ollama의 OpenAI 호환 엔드포인트가 지원하지 않음, 기본 동작이 auto).
+- 첫 요청은 모델 로딩 때문에 느립니다. 요청 타임아웃 기본값은 120초이고 `--timeout`으로 바꿀 수 있습니다.
+
+### 클라우드 API (유료 키 또는 무료 등급)
+
+`backend/.env`의 `OPENAI_API_KEY`에 키를 넣고 실행합니다. OpenAI 호환 엔드포인트를 제공하는 다른 서비스는 `--base-url`로 지정합니다.
+
+```bash
+python -m eval run --nlu llm --model gpt-4o-mini
+
+# 예: Google AI Studio 무료 등급 (분당 요청 제한이 있어 --delay로 간격을 둠)
+python -m eval run --nlu llm --model <AI Studio에서 무료로 표시된 모델명> \
+  --base-url https://generativelanguage.googleapis.com/v1beta/openai --delay 7 --progress
+```
+
+- 무료 등급의 모델 목록과 한도는 자주 바뀌므로 실행 전에 AI Studio에서 확인합니다.
+- 429(요청 제한)와 5xx 응답은 `retry-after` 또는 지수 백오프로 최대 4회 재시도합니다. 재시도 횟수는 결과 파일의 `meta.llm_retries`에 남습니다.
+- 그래도 실패한 요청은 `NLU 파싱, 요청 실패 건수`로 집계됩니다. 이 값이 크면 그 실행의 정확도 수치는 모델 성능이 아니라 연결 문제를 반영하므로 보고에 쓰지 않습니다.
+
+평가용 LLM 클라이언트(`eval/runner.py`의 `EvalLLMClient`)는 앱의 `HttpxOpenAIClient`와 요청 본문(model, messages, tools, temperature 0.1, tool_choice auto)이 같고, 타임아웃과 재시도만 다릅니다.
 
 ## 사람이 작성한 subset 추가하기
 

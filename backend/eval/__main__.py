@@ -3,7 +3,7 @@
 Examples (run from backend/):
     python -m eval run --nlu rule
     python -m eval run --nlu llm --model gpt-4o-mini
-    python -m eval run --nlu llm --model qwen2.5:3b --base-url http://localhost:11434/v1
+    python -m eval run --nlu llm --model qwen3:4b --base-url http://localhost:11434/v1 --progress
     python -m eval report eval/results/rule.json eval/results/llm-gpt-4o-mini.json --out eval/reports/compare.md
     python -m eval stats
 """
@@ -41,7 +41,10 @@ def cmd_run(args: argparse.Namespace) -> None:
         items = load_split(split)
         if args.limit:
             items = items[: args.limit]
-        verdicts, meta = run_items(items, args.nlu, model=args.model, base_url=args.base_url, progress=args.progress)
+        verdicts, meta = run_items(
+            items, args.nlu, model=args.model, base_url=args.base_url,
+            progress=args.progress, delay=args.delay, timeout=args.timeout,
+        )
         payload["meta"] = meta
         payload["splits"][split] = {"summary": summarize(verdicts), "verdicts": [v.to_dict() for v in verdicts]}
         s = payload["splits"][split]["summary"]
@@ -86,6 +89,8 @@ def main() -> None:
     run.add_argument("--limit", type=int, default=None, help="앞에서 N개만 실행 (점검용)")
     run.add_argument("--out", default=None)
     run.add_argument("--progress", action="store_true")
+    run.add_argument("--delay", type=float, default=0.0, help="LLM 호출 사이 대기 초 (무료 API 분당 제한 대응)")
+    run.add_argument("--timeout", type=float, default=120.0, help="LLM 요청 타임아웃 초 (느린 로컬 모델 대응)")
     run.set_defaults(func=cmd_run)
 
     report = sub.add_parser("report", help="결과 파일들로 Markdown 리포트 생성")

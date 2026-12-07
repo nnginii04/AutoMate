@@ -134,15 +134,70 @@ def test_rule_mode_runs_end_to_end(splits):
 
 def test_llm_mode_runs_with_fake_client(monkeypatch, splits):
     from app.config import Settings
-    from app.nlu import HttpxOpenAIClient
-    from eval.runner import run_items
+    from eval.runner import EvalLLMClient, run_items
 
     def fake_chat(self, *, model, messages, tools):
         call = {"function": {"name": "setClimate", "arguments": json.dumps({"mode": "heating", "temperature": 24})}}
         return {"choices": [{"message": {"tool_calls": [call]}}]}
 
-    monkeypatch.setattr(HttpxOpenAIClient, "chat_completions", fake_chat)
+    monkeypatch.setattr(EvalLLMClient, "chat_completions", fake_chat)
     settings = Settings(openai_api_key="test-key", openai_model="fake-model")
     verdicts, meta = run_items(splits["dev"][:3], "llm", settings=settings)
     assert meta["model"] == "fake-model"
     assert all(v.nlu_source == "llm" for v in verdicts)
+
+
+def _ok_payload():
+    return {"choices": [{"message": {"tool_calls": [{"function": {"name": "setClimate", "arguments": "{}"}}]}}]}
+
+
+def test_eval_client_retries_rate_limit_then_succeeds():
+    import httpx
+    from eval.runner import EvalLLMClient
+
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429, headers={"retry-after": "1"}, text="slow down")
+        return httpx.Response(200, json=_ok_payload())
+
+    waits = []
+    client = EvalLLMClient("k", "https://api.example.com/v1", transport=httpx.MockTransport(handler), sleep=waits.append)
+    result = client.chat_completions(model="m", messages=[], tools=[])
+    assert result["choices"]
+    assert calls["n"] == 3 and client.retries_used == 2 and waits == [1.0, 1.0]
+
+
+def test_eval_client_gives_up_as_llm_request_error():
+    import httpx
+    from app.nlu import LLMRequestError
+    from eval.runner import EvalLLMClient
+
+    client = EvalLLMClient(
+        "k", "https://api.example.com/v1", max_retries=1,
+        transport=httpx.MockTransport(lambda r: httpx.Response(503)), sleep=lambda s: None,
+    )
+    with pytest.raises(LLMRequestError):
+        client.chat_completions(model="m", messages=[], tools=[])
+
+
+def test_local_endpoint_needs_no_key_and_omits_tool_choice():
+    import httpx
+    from app.config import Settings
+    from app.tools import ToolRegistry
+    from eval.runner import build_nlu
+
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json=_ok_payload())
+
+    _, meta = build_nlu("llm", ToolRegistry(), Settings(openai_api_key=None), "qwen3:4b", "http://localhost:11434/v1")
+    client = meta["client"]
+    assert meta["local_endpoint"] is True and client.send_tool_choice is False
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+    client.chat_completions(model="qwen3:4b", messages=[], tools=[])
+    assert "tool_choice" not in seen

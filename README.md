@@ -431,6 +431,7 @@ print(ScenarioService(SessionLocal()).run_all().summary)
 cd backend
 python -m eval run --nlu rule                      # 기준선
 python -m eval run --nlu llm --model gpt-4o-mini   # LLM 비교 (API 키 필요)
+python -m eval run --nlu llm --model qwen3:4b --base-url http://localhost:11434/v1   # 로컬 소형 모델 (키 불필요)
 python -m eval report eval/results/*.json --out eval/reports/compare.md
 ```
 
