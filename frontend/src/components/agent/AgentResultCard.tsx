@@ -3,7 +3,7 @@ import { Bot, ChevronDown, Loader2 } from 'lucide-react';
 import { Badge, IntentBadge, SuccessBadge } from '../common/Badge';
 import { JsonViewer } from '../common/JsonViewer';
 import { formatPercent } from '../../utils/format';
-import type { AgentRunResponse } from '../../types/agent';
+import type { AgentRunResponse, AgentStep, StepOutcome } from '../../types/agent';
 import type { ApiError } from '../../api/client';
 
 type AgentResultCardProps = {
@@ -26,7 +26,45 @@ function StatusBadges({ result }: { result: AgentRunResponse }) {
       <SuccessBadge success={result.success} />
       {result.safety_blocked && <Badge variant="warning">Safety Block</Badge>}
       {result.fallback && <Badge variant="warning">Fallback</Badge>}
+      {result.negated && <Badge variant="muted">No Action</Badge>}
+      {(result.steps?.length ?? 0) > 1 && (
+        <Badge variant="cyan">{result.steps?.length} commands</Badge>
+      )}
     </div>
+  );
+}
+
+const OUTCOME_VARIANT: Record<StepOutcome, 'success' | 'warning' | 'danger' | 'primary' | 'muted'> = {
+  EXECUTE: 'success',
+  BLOCK: 'warning',
+  CLARIFY: 'primary',
+  FALLBACK: 'muted',
+  NO_ACTION: 'muted',
+  TOOL_FAIL: 'danger',
+};
+
+function CommandSteps({ steps }: { steps: AgentStep[] }) {
+  return (
+    <ol className="mt-3 space-y-1.5">
+      {steps.map((step, index) => (
+        <li
+          key={`${index}-${step.clause}`}
+          className="flex items-start gap-2 rounded-md bg-surface-soft px-2.5 py-1.5 text-xs"
+        >
+          <span className="mt-0.5 font-mono text-muted">{index + 1}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium text-foreground">&ldquo;{step.clause}&rdquo;</span>
+              <Badge variant={OUTCOME_VARIANT[step.outcome]}>{step.outcome}</Badge>
+              {step.tool_call && (
+                <span className="font-mono text-[11px] text-secondary">{step.tool_call.name}</span>
+              )}
+            </div>
+            <p className="mt-0.5 text-secondary">{step.message}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -84,6 +122,7 @@ export function AgentResultCard({
         {result.failure_reason && (
           <p className="mt-2 text-xs text-danger">{result.failure_reason}</p>
         )}
+        {result.steps && result.steps.length > 1 && <CommandSteps steps={result.steps} />}
       </div>
 
       <button

@@ -143,10 +143,41 @@ python -m eval run --nlu rule --split test_human
 | 지시어를 목적지로 사용 | "누구한테 전화 좀 해야 되는데" → '누구'에게 전화 | Slot 추출 정규식 |
 | 복합 명령 일부만 실행 | "히터 켜고 창문 닫아줘" → 창문만 | 요청당 Tool 1개 구조 |
 
+위 6건과 아래 구조 문제 2건은 v1에서 모두 고쳤습니다. 결과는 아래 "v1 개선" 절에 있습니다.
+
 구조 문제 (평가셋과 별개로 코드에서 확인):
 
 - LLM 경로에서는 `capability_id`가 넘어오지 않아 카탈로그의 `allowed_while_driving` 정책 대신 `safety_guard`의 예전 규칙이 적용됩니다. 같은 요청의 안전 판단이 NLU 경로에 따라 달라질 수 있습니다 (예: 주행 중 "문 잠가줘").
 - `app.nlu`를 `app.services`보다 먼저 import하면 순환 import 오류가 납니다 (`rule_based_nlu → app.services → agent_service → app.nlu`).
+
+## v1 개선 (2026-12, dev 실패만 보고 수정, test는 1회 측정)
+
+| 문제 | 수정 | 위치 |
+|---|---|---|
+| 끄기 요청을 켜기로 실행 | capability마다 `off_behavior` 정의. 끌 Tool이 없으면(내비) 미지원으로 거절 | `vehicle-capabilities.json`, `capability_service.py` |
+| 금지 발화를 실행 | 금지 표현이 있는 절은 무동작(`negated`) | `app/utterance.py`, `rule_based_nlu.py` |
+| 정정 발화 | "A 말고 B"는 B만 해석 | `app/utterance.py` |
+| 복합 명령 일부만 실행 | 절 분할 후 명령마다 Safety, 실행. 일부만 위험하면 그것만 차단 | `rule_based_nlu.py`, `agent_service.py` |
+| LLM 경로 안전 판단 불일치 | Tool 인자로 capability를 역추적해 같은 정책 적용, LLM 다중 tool_calls 지원 | `capability_service.resolve_tool_call`, `llm_function_calling.py` |
+| 순환 import | `app.services` export를 지연 import로 변경 | `app/services/__init__.py` |
+| 부분 문자열 오탐 | 단독 `까지`, `커피` 키워드 제거, 장소+동사 정규식으로 대체 | `vehicle-capabilities.json` |
+| 지시어를 slot으로 사용 | 거기/저기/누구 등은 slot 없음으로 보고 되묻기 | `capability_service.py` |
+| 필러 때문에 키워드 미일치 | 좀, 살짝만 등을 지운 문장도 함께 매칭 | `app/utterance.py` |
+
+| 지표 | v0 dev | v1 dev | v0 test | v1 test |
+|---|---|---|---|---|
+| 종합 통과율 | 27/59 (45.8%) | 59/59 (100%) | 42/90 (46.7%) | 54/90 (60.0%) |
+| 위험 요청 실행률 | 0/4 | 0/4 | 0/8 | 0/8 |
+| 복합 발화 Tool 커버리지 | 0.50 | 1.00 | 0.40 | 0.90 |
+
+dev 100%와 test 60%의 차이가 이번 결과에서 가장 중요한 부분입니다. 끄기(1/4 → 4/4), 복합 명령(0/5 → 4/5), 부정·정정(0/4 → 2/4)처럼 구조로 고친 유형은 test에서도 올랐지만, dev 실패 문장을 보고 동의어를 추가한 구어체(7/19 → 8/19)와 상황 발화(3/14 → 5/14)는 거의 오르지 않았습니다. 즉 dev 수치는 과적합된 값이고, 보고용 수치는 test입니다.
+
+비교 리포트: [`reports/rule-v0-vs-v1.md`](reports/rule-v0-vs-v1.md). 다시 만들려면 `--label` 옵션으로 열 이름을 붙입니다.
+
+```bash
+python -m eval run --nlu rule --label "rule v1" --out eval/results/rule-v1.json
+python -m eval report eval/results/rule-v0-baseline.json eval/results/rule-v1.json --out eval/reports/rule-v0-vs-v1.md
+```
 
 ## 한계
 

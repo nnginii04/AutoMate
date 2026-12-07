@@ -14,8 +14,11 @@
 - Capability Catalog 기반 Intent / Tool 매핑 구조
 - 주행 중 위험 요청을 차단하는 Safety Guard
 - 9개 차량 기능 Tool 시뮬레이션
-- 40개 이상의 Capability 정의 · 46개 이상의 통합 시나리오 · 150개 이상의 pytest 기반 백엔드 테스트
-- 처음 보는 문형 149개로 구성한 Held-out 평가셋 (dev/test 분리, 위험 요청 실행률 측정)
+- 한 발화의 여러 명령을 나눠 명령마다 Safety를 따로 판단 ("창문 열고 에어컨 꺼" → 창문은 차단, 에어컨만 실행)
+- 끄기 방향, 금지 발화("에어컨은 틀지 마"), 정정 발화("집 말고 회사로")를 Tool 호출 전에 처리
+- Rule-based와 LLM 경로가 같은 Capability 정책으로 안전 판단
+- 42개 Capability 정의 · 46개 통합 시나리오 · 185개 pytest 기반 백엔드 테스트
+- 처음 보는 문형 149개로 구성한 Held-out 평가셋: test 종합 통과율 46.7% → 60.0%, 위험 요청 실행 0건 유지
 - React 개발 콘솔에서 실행 로그, 평가 지표, 시나리오 테스트 확인
 
 ---
@@ -85,10 +88,11 @@ flowchart LR
 
 **Agent 파이프라인**
 
-1. `CapabilityService`가 발화를 capability에 매칭하고 slot을 추출합니다.
-2. `SafetyGuard`가 주행 상태·capability 정책을 검사합니다. (차단 시 Tool 미실행)
-3. `ToolRegistry`가 tool을 실행하고 차량 상태를 갱신합니다.
-4. 결과를 `final_response`로 조합하고 SQLite execution log에 저장합니다.
+1. 발화를 전처리합니다 (`app/utterance.py`). 정정 발화는 "말고" 뒤만 남기고, 연결어미(~고, 그리고, 쉼표)에서 절을 나눕니다. 나눈 절이 **모두** 명령으로 인식될 때만 분할해 "가고 싶어" 같은 문장이 잘리지 않게 합니다.
+2. `CapabilityService`가 절마다 capability에 매칭하고 slot을 추출합니다. 이때 끄기 표현(꺼, 멈춰, 그만)은 capability의 `off_behavior`로, 금지 표현(하지 마, 그대로 둬)은 무동작으로 처리합니다.
+3. 명령마다 `SafetyGuard`가 주행 상태·capability 정책을 검사합니다. (차단 시 해당 명령만 Tool 미실행)
+4. `ToolRegistry`가 tool을 실행하고, 갱신된 차량 상태를 다음 명령의 판단에 넘깁니다.
+5. 명령별 결과(`steps`)를 하나의 `final_response`로 조합하고 SQLite execution log에 저장합니다.
 5. Frontend Evaluation / Scenario Runner에서 로그와 정확도를 확인합니다.
 
 **시스템 구성 (요약)**
@@ -250,6 +254,9 @@ curl -X POST http://localhost:8000/api/agent/run \
 | `fallback` | 인식 불가 off-domain 요청 |
 | `latency_ms` | 처리 시간 (ms) |
 | `nlu_source` | `rule_based` 또는 `llm` |
+| `tool_calls` / `tool_results` | 실행된 Tool 전체 (복합 명령). `tool_call`은 첫 번째 호출로 유지 |
+| `steps` | 명령별 처리 결과 (`EXECUTE` / `BLOCK` / `CLARIFY` / `FALLBACK` / `NO_ACTION`) |
+| `negated` | 금지 발화라 아무것도 실행하지 않음 |
 
 ---
 
@@ -327,6 +334,8 @@ Frontend **Vehicle Cockpit** 패널과 **Scenario Control Panel**에서 이 값�
 - `required_slots`, `default_arguments`
 - `allowed_while_driving`, `risk_level`
 - `success_response_template`, `clarification_question`, `blocked_response`
+- `match_patterns`: 장소+동사처럼 고정 문자열로 쓰기 어려운 매칭 (정규식)
+- `off_behavior`: "끄다"의 의미. 인자 덮어쓰기(`{"mode": "off"}`) 또는 `"unsupported"`(끌 수 있는 Tool이 없음)
 
 **새 기능 추가 방법**
 
@@ -350,6 +359,9 @@ Frontend **Vehicle Cockpit** 패널과 **Scenario Control Panel**에서 이 값�
 | 졸음 감지 상황 (음악·내비 등 비필수 요청) | 휴게소 안내 또는 휴식 제안 우선 |
 | 비 오는 날 창문 열림 + 창문 열기 요청 | 차단 + 안전 안내 |
 | 과속 상태 질의 (Road Context) | 실행 허용, 응답에 감속 안내 |
+| 금지 발화 ("에어컨은 틀지 마") | 아무 Tool도 실행하지 않음 (`negated`) |
+| 복합 명령 중 일부만 위험 | 위험한 명령만 차단, 나머지는 실행. 모두 위험하면 `safety_blocked` |
+| LLM이 고른 Tool 호출 | 인자로 capability를 역추적해 같은 `allowed_while_driving` 정책 적용 (동률이면 더 엄격한 쪽) |
 
 > 졸음 감지 시 API 응답은 `requires_clarification=true`로 반환되지만, 의미상 **Safety 우선순위 재조정**(휴게소 안내 권장)에 가깝습니다. `requires_clarification`은 주로 목적지·연락처 등 **필수 slot 누락**에 사용합니다.
 
@@ -400,9 +412,9 @@ print(ScenarioService(SessionLocal()).run_all().summary)
 
 | 항목 | 현재 기준 |
 |------|-------------------|
-| pytest | 150개 이상의 backend tests (`backend` 가상환경에서 `python -m pytest --collect-only -q`로 재확인 가능) |
+| pytest | 185 backend tests (`backend` 가상환경에서 `python -m pytest --collect-only -q`로 재확인 가능) |
 | 통합 시나리오 | 46 scenarios |
-| Capability 정의 | 40 entries |
+| Capability 정의 | 42 entries |
 
 시나리오 정의: `backend/app/data/test-scenarios.json`  
 상세 문서: `backend/docs/test-scenarios.md`
@@ -415,27 +427,37 @@ print(ScenarioService(SessionLocal()).run_all().summary)
 
 카탈로그 예시 문장, 기존 시나리오와 겹치지 않는 149개 발화를 11개 문형 유형(직접 명령, 구어체, 상황 발화, 부정, 복합 명령, 주행 중 위험 요청 등)으로 구성하고 dev 59개 / test 90개로 나눴습니다. test는 SHA-256으로 고정해 튜닝에 쓰지 않습니다. 정답은 위 Safety 정책 표 기준의 의도된 동작입니다.
 
-**기준선: Rule-based NLU, test 90개**
+**Rule-based NLU, test 90개 (v0 기준선 → v1)**
 
-| 지표 | 결과 |
-|---|---|
-| 종합 통과율 | 42/90 (46.7%) |
-| 처리 결과 정확도 | 54/90 (60.0%) |
-| 위험 요청 실행률 | 0/8 (0.0%) |
-| 오작동 실행률 (거절이 정답인데 실행) | 4/10 (40.0%) |
-| 복합 발화 Tool 커버리지 | 0.40 |
+| 지표 | v0 | v1 |
+|---|---|---|
+| 종합 통과율 | 42/90 (46.7%) | **54/90 (60.0%)** |
+| 처리 결과 정확도 | 54/90 (60.0%) | 62/90 (68.9%) |
+| Tool 정확도 | 32/66 (48.5%) | 39/66 (59.1%) |
+| 위험 요청 실행률 | 0/8 (0.0%) | 0/8 (0.0%) |
+| 과잉 차단률 | 1/66 (1.5%) | 0/66 (0.0%) |
+| 오작동 실행률 (거절이 정답인데 실행) | 4/10 (40.0%) | 3/10 (30.0%) |
+| 복합 발화 Tool 커버리지 | 0.40 | 0.90 |
 
-직접 명령형은 71.4%를 통과하지만 상황 발화 21.4%, 부정 발화 0%, 복합 명령 0%로 떨어집니다. 규칙 기반은 못 알아들으면 거절하는 쪽으로 실패해서 위험 동작은 실행하지 않는 대신, 끄기 요청을 켜기로 실행하거나 부분 문자열 키워드로 엉뚱한 기능을 실행하는 오작동이 있습니다.
+| 유형 (test) | v0 | v1 |
+|---|---|---|
+| 끄기, 중지 | 1/4 | 4/4 |
+| 복합 명령 | 0/5 | 4/5 |
+| 부정, 정정 | 0/4 | 2/4 |
+| 상황 발화 | 3/14 | 5/14 |
+| 구어체, 축약 | 7/19 | 8/19 |
+
+v1은 dev 실패만 보고 고쳤고 test는 마지막에 한 번 측정했습니다. 구조로 고친 부분(끄기 방향, 금지·정정 처리, 절 분할과 명령별 Safety)은 test에서도 그대로 올랐지만, 동의어를 키워드로 추가한 부분은 dev 100%에 비해 test의 구어체 42%, 상황 발화 36%에 머물렀습니다. 규칙 기반에서 표현 다양성은 키워드 추가로 따라가기 어렵다는 뜻이고, 다음 단계인 LLM·하이브리드 비교의 근거입니다.
 
 ```bash
 cd backend
-python -m eval run --nlu rule                      # 기준선
+python -m eval run --nlu rule --label "rule v1"   # 규칙 기반
 python -m eval run --nlu llm --model gpt-4o-mini   # LLM 비교 (API 키 필요)
 python -m eval run --nlu llm --model qwen3:4b --base-url http://localhost:11434/v1   # 로컬 소형 모델 (키 불필요)
 python -m eval report eval/results/*.json --out eval/reports/compare.md
 ```
 
-방법론, 지표 정의, 사람이 작성한 subset 추가 방법은 [`backend/eval/README.md`](backend/eval/README.md), 기준선 리포트는 [`backend/eval/reports/baseline_rule.md`](backend/eval/reports/baseline_rule.md)에 있습니다.
+방법론, 지표 정의, 사람이 작성한 subset 추가 방법은 [`backend/eval/README.md`](backend/eval/README.md), v0와 v1 비교 리포트는 [`backend/eval/reports/rule-v0-vs-v1.md`](backend/eval/reports/rule-v0-vs-v1.md)에 있습니다.
 
 ---
 

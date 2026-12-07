@@ -10,7 +10,7 @@
       "display_name": "실내 온도 올리기",
       "description": "실내가 춥거나 사용자가 따뜻함을 원할 때 난방을 켜고 온도를 올린다.",
       "example_utterances": ["나 좀 추워", "손시려워", "발 시려워", "몸이 추워", "따뜻하게 해줘", "히터 켜줘"],
-      "match_keywords": ["추워", "춥", "손시려", "손시렵", "발시려", "발시렵", "시려워", "몸이추", "따뜻하게", "히터", "난방", "온도올", "온도높"],
+      "match_keywords": ["추워", "춥", "손시려", "손시렵", "발시려", "발시렵", "시려워", "몸이추", "따뜻하게", "히터", "난방", "온도올", "온도높", "얼었", "꽁꽁", "오들오들", "덜덜"],
       "priority": 65,
       "confidence": 0.92,
       "required_slots": [],
@@ -21,7 +21,8 @@
       "state_updates": { "air_conditioner_status": "heating" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "mode": "off", "temperature_preference": null }
     },
     {
       "capability_id": "climate.cooler",
@@ -42,7 +43,8 @@
       "state_updates": { "air_conditioner_status": "cooling" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "mode": "off", "temperature_preference": null }
     },
     {
       "capability_id": "climate.fresh_air",
@@ -63,7 +65,8 @@
       "state_updates": { "air_conditioner_status": "fresh_air" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "mode": "off", "temperature_preference": null }
     },
     {
       "capability_id": "climate.recirculation",
@@ -73,7 +76,7 @@
       "display_name": "내기 순환",
       "description": "외부 냄새가 들어올 때 내기 순환 모드로 전환하고 필요 시 창문을 닫는다.",
       "example_utterances": ["밖에서 소똥냄새나", "밖에서 냄새나", "악취가 들어와"],
-      "match_keywords": ["소똥냄새", "냄새나", "냄새들어", "냄새들어와", "악취", "냄새", "내기순환"],
+      "match_keywords": ["소똥냄새", "냄새나", "냄새들어", "냄새들어와", "악취", "냄새", "내기순환", "터널", "매연", "미세먼지"],
       "priority": 66,
       "confidence": 0.94,
       "required_slots": [],
@@ -84,7 +87,8 @@
       "state_updates": { "air_conditioner_status": "recirculation" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "mode": "off", "temperature_preference": null }
     },
     {
       "capability_id": "climate.defrost",
@@ -94,7 +98,7 @@
       "display_name": "앞유리 성에 제거",
       "description": "앞유리에 김이 서리거나 성에가 낄 때 제거한다.",
       "example_utterances": ["앞유리에 김서려", "성에 제거해줘", "앞유리 서리 없애줘"],
-      "match_keywords": ["성에", "김서림", "김서려", "앞유리", "서리", "디포그", "성에제거"],
+      "match_keywords": ["성에", "김서림", "김서려", "앞유리", "서리", "디포그", "성에제거", "뿌옇", "뿌얘", "앞이안보", "김이"],
       "priority": 63,
       "confidence": 0.92,
       "required_slots": [],
@@ -105,7 +109,8 @@
       "state_updates": { "air_conditioner_status": "defrost" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "mode": "off", "temperature_preference": null }
     },
     {
       "capability_id": "navigation.home",
@@ -115,7 +120,7 @@
       "display_name": "집 안내",
       "description": "집으로 경로를 안내한다.",
       "example_utterances": ["집으로 안내해줘", "집에 가자", "집으로 가줘"],
-      "match_keywords": ["집으로", "집안내", "집에가", "집으로가", "집까지", "집으로안내"],
+      "match_keywords": ["집으로", "집안내", "집에가", "집으로가", "집까지", "집으로안내", "퇴근", "집가자"],
       "priority": 92,
       "confidence": 0.94,
       "required_slots": ["destination"],
@@ -126,7 +131,8 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": "unsupported"
     },
     {
       "capability_id": "navigation.company",
@@ -136,7 +142,7 @@
       "display_name": "회사 안내",
       "description": "회사로 경로를 안내한다.",
       "example_utterances": ["회사로 안내해줘", "회사로 가자", "회사까지 안내해줘"],
-      "match_keywords": ["회사로", "회사안내", "회사가", "회사까지", "회사로가", "회사로안내"],
+      "match_keywords": ["회사로", "회사안내", "회사가", "회사까지", "회사로가", "회사로안내", "출근", "회사가자"],
       "priority": 92,
       "confidence": 0.94,
       "required_slots": ["destination"],
@@ -147,7 +153,8 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": "unsupported"
     },
     {
       "capability_id": "navigation.eta",
@@ -168,7 +175,8 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": "어느 목적지까지의 소요 시간을 알려드릴까요?",
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": "unsupported"
     },
     {
       "capability_id": "navigation.general",
@@ -178,7 +186,7 @@
       "display_name": "일반 목적지 안내",
       "description": "사용자가 말한 목적지로 경로를 안내한다. 목적지가 없으면 재질문한다.",
       "example_utterances": ["서울역으로 가고싶어", "성심당으로 가줘", "부산역 가자", "길 안내해줘"],
-      "match_keywords": ["가고싶", "까지안내", "까지길안내", "안내해줘", "길안내", "네비", "내비", "경로안내", "목적지설정", "가자", "가줘", "까지"],
+      "match_keywords": ["가고싶", "까지안내", "까지길안내", "안내해줘", "길안내", "네비", "내비", "경로안내", "목적지설정", "가자", "가줘"],
       "priority": 90,
       "confidence": 0.91,
       "required_slots": ["destination"],
@@ -189,7 +197,9 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": "어디로 안내해 드릴까요? 집, 회사, 또는 목적지를 말씀해 주세요.",
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": "unsupported",
+      "match_patterns": ["[가-힣a-z0-9]{2,}(?:으로|로)(?:안내|가자|가줘|가고싶)", "[가-힣a-z0-9]+(?:역|공항|터미널|시청|병원|대학교|학교|공원|마트|백화점|호텔)(?:으로|로|까지)?(?:찍어|가자|가줘|안내)", "[가-힣a-z0-9]{2,}까지(?:가자|가줘|안내|길안내)"]
     },
     {
       "capability_id": "navigation.clarification",
@@ -231,7 +241,8 @@
       "state_updates": { "media_status": "playing" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "action": "stop" }
     },
     {
       "capability_id": "media.energetic",
@@ -252,7 +263,8 @@
       "state_updates": { "media_status": "playing" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "action": "stop" }
     },
     {
       "capability_id": "media.stop",
@@ -273,7 +285,8 @@
       "state_updates": { "media_status": "off" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "action": "stop" }
     },
     {
       "capability_id": "media.play",
@@ -294,7 +307,8 @@
       "state_updates": { "media_status": "playing" },
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "action": "stop" }
     },
     {
       "capability_id": "media.volume_down",
@@ -304,7 +318,7 @@
       "display_name": "볼륨 낮추기",
       "description": "미디어 볼륨을 낮춘다.",
       "example_utterances": ["소리 줄여줘", "볼륨 낮춰줘", "소리 작게"],
-      "match_keywords": ["소리줄", "볼륨낮", "볼륨줄", "소리낮", "음악소리줄", "소리작게", "볼륨다운"],
+      "match_keywords": ["소리줄", "볼륨낮", "볼륨줄", "소리낮", "음악소리줄", "소리작게", "볼륨다운", "시끄러", "소리가커", "소리너무커"],
       "priority": 88,
       "confidence": 0.95,
       "required_slots": [],
@@ -325,7 +339,7 @@
       "display_name": "볼륨 올리기",
       "description": "미디어 볼륨을 올린다.",
       "example_utterances": ["소리 키워줘", "볼륨 올려줘", "소리 크게"],
-      "match_keywords": ["소리키", "볼륨키", "볼륨올", "음악소리키", "소리크게", "볼륨업", "소리높"],
+      "match_keywords": ["소리키", "볼륨키", "볼륨올", "음악소리키", "소리크게", "볼륨업", "소리높", "안들려", "잘안들", "소리가작"],
       "priority": 88,
       "confidence": 0.95,
       "required_slots": [],
@@ -409,7 +423,7 @@
       "display_name": "창문 닫기",
       "description": "창문을 닫는다. 주행 중에도 허용된다.",
       "example_utterances": ["창문 닫아줘", "창 닫아줘"],
-      "match_keywords": ["창문닫", "창닫", "창문좀닫", "윈도우닫"],
+      "match_keywords": ["창문닫", "창닫", "창문좀닫", "윈도우닫", "바람소리"],
       "priority": 86,
       "confidence": 0.94,
       "required_slots": [],
@@ -462,7 +476,8 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "value": "off", "action": "off" }
     },
     {
       "capability_id": "setting.wiper_on",
@@ -483,7 +498,8 @@
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": null,
-      "blocked_response": null
+      "blocked_response": null,
+      "off_behavior": { "value": "off", "action": "off" }
     },
     {
       "capability_id": "setting.brightness_low",
@@ -493,7 +509,7 @@
       "display_name": "화면 밝기 낮추기",
       "description": "눈부심을 줄이기 위해 화면 밝기를 낮춘다.",
       "example_utterances": ["눈부셔", "화면이 너무 밝아", "화면 밝기 낮춰줘"],
-      "match_keywords": ["눈부셔", "눈부심", "화면밝기낮", "디스플레이밝기낮", "밝기낮", "화면이너무밝", "화면너무밝", "너무밝아", "화면어둡"],
+      "match_keywords": ["눈부셔", "눈부심", "화면밝기낮", "디스플레이밝기낮", "밝기낮", "화면이너무밝", "화면너무밝", "너무밝아", "화면어둡", "눈아파", "눈아프", "눈이아"],
       "priority": 87,
       "confidence": 0.95,
       "required_slots": [],
@@ -514,7 +530,7 @@
       "display_name": "문 잠금",
       "description": "차량 문을 잠근다.",
       "example_utterances": ["문 잠가줘", "도어 잠가줘"],
-      "match_keywords": ["문잠", "도어잠", "문좀잠", "문잠가"],
+      "match_keywords": ["문잠", "도어잠", "문좀잠", "문잠가", "도어락", "락걸", "잠가", "잠궈"],
       "priority": 91,
       "confidence": 0.93,
       "required_slots": [],
@@ -556,7 +572,7 @@
       "display_name": "배터리 확인",
       "description": "배터리 잔량을 확인한다.",
       "example_utterances": ["배터리 상태 확인해줘", "배터리 얼마나 남았어?"],
-      "match_keywords": ["배터리"],
+      "match_keywords": ["배터리", "전기얼마", "전기남", "충전량", "배터리잔량"],
       "priority": 73,
       "confidence": 0.94,
       "required_slots": [],
@@ -661,7 +677,7 @@
       "display_name": "휴게소 찾기",
       "description": "졸리거나 쉬고 싶을 때 가까운 휴게소를 찾는다.",
       "example_utterances": ["졸려", "쉬고 싶어", "휴게소 찾아줘"],
-      "match_keywords": ["졸려", "졸리", "졸음", "피곤", "쉬고싶", "휴게소", "쉬었으면"],
+      "match_keywords": ["졸려", "졸리", "졸음", "피곤", "쉬고싶", "휴게소", "쉬었으면", "하품"],
       "priority": 56,
       "confidence": 0.9,
       "required_slots": [],
@@ -724,7 +740,7 @@
       "display_name": "카페 찾기",
       "description": "가까운 카페를 찾는다.",
       "example_utterances": ["근처 카페 찾아줘", "커피 마시고 싶어"],
-      "match_keywords": ["카페", "커피"],
+      "match_keywords": ["카페", "커피마시", "커피한잔", "커피사", "커피먹", "커피땡", "커피생각", "커피마실"],
       "priority": 55,
       "confidence": 0.9,
       "required_slots": [],
@@ -744,13 +760,8 @@
       "tool_name": "checkRoadContext",
       "display_name": "현재 도로 제한속도 확인",
       "description": "현재 주행 중인 도로의 제한속도를 확인하고 현재 차량 속도와 비교해 과속 여부를 안내한다.",
-      "example_utterances": [
-        "지금 제한속도 몇이야?",
-        "여기 제한속도 알려줘",
-        "이 도로 제한속도 얼마야?",
-        "지금 달리는 도로 제한속도 뭐야?"
-      ],
-      "match_keywords": ["제한속도", "속도제한", "제한속도몇", "제한속도알려", "제한속도얼마", "제한속도뭐"],
+      "example_utterances": ["지금 제한속도 몇이야?", "여기 제한속도 알려줘", "이 도로 제한속도 얼마야?", "지금 달리는 도로 제한속도 뭐야?"],
+      "match_keywords": ["제한속도", "속도제한", "제한속도몇", "제한속도알려", "제한속도얼마", "제한속도뭐", "몇키로까지", "밟아도", "최고속도", "몇키로로달"],
       "priority": 89,
       "confidence": 0.94,
       "required_slots": [],
@@ -770,12 +781,7 @@
       "tool_name": "checkRoadContext",
       "display_name": "과속 여부 확인",
       "description": "현재 차량 속도와 도로 제한속도를 비교해 과속 여부를 안내한다.",
-      "example_utterances": [
-        "나 과속 중이야?",
-        "속도 괜찮아?",
-        "지금 속도 괜찮아?",
-        "너무 빨리 달리고 있어?"
-      ],
+      "example_utterances": ["나 과속 중이야?", "속도 괜찮아?", "지금 속도 괜찮아?", "너무 빨리 달리고 있어?"],
       "match_keywords": ["과속", "속도괜찮", "지금속도괜찮", "너무빨리", "빨리달리", "속도괜찮아"],
       "priority": 88,
       "confidence": 0.94,
@@ -796,12 +802,8 @@
       "tool_name": "checkRoadContext",
       "display_name": "현재 도로명 확인",
       "description": "현재 주행 중인 도로 이름을 확인한다.",
-      "example_utterances": [
-        "지금 도로 이름 뭐야?",
-        "여기 무슨 도로야?",
-        "현재 도로명 알려줘"
-      ],
-      "match_keywords": ["도로이름", "무슨도로", "도로명", "현재도로명", "여기무슨도로", "지금도로이름"],
+      "example_utterances": ["지금 도로 이름 뭐야?", "여기 무슨 도로야?", "현재 도로명 알려줘"],
+      "match_keywords": ["도로이름", "무슨도로", "도로명", "현재도로명", "여기무슨도로", "지금도로이름", "길이름", "도로가뭐"],
       "priority": 87,
       "confidence": 0.93,
       "required_slots": [],
@@ -821,11 +823,7 @@
       "tool_name": "checkRoadContext",
       "display_name": "어린이 보호구역 확인",
       "description": "현재 도로가 어린이 보호구역인지 확인하고 안전 주행을 안내한다.",
-      "example_utterances": [
-        "여기 어린이 보호구역이야?",
-        "지금 스쿨존이야?",
-        "어린이 보호구역인지 알려줘"
-      ],
+      "example_utterances": ["여기 어린이 보호구역이야?", "지금 스쿨존이야?", "어린이 보호구역인지 알려줘"],
       "match_keywords": ["어린이보호구역", "스쿨존", "보호구역인지", "스쿨존인지", "보호구역이야"],
       "priority": 87,
       "confidence": 0.93,
@@ -855,6 +853,48 @@
       "default_arguments": { "range": "today" },
       "allowed_while_driving": true,
       "risk_level": "none",
+      "state_updates": {},
+      "success_response_template": "{message}",
+      "clarification_question": null,
+      "blocked_response": null
+    },
+    {
+      "capability_id": "nearby.convenience_store",
+      "category": "nearby_place",
+      "intent": "FIND_NEARBY_PLACE",
+      "tool_name": "findNearbyPlace",
+      "display_name": "편의점 검색",
+      "description": "가까운 주유소를 찾는다.",
+      "example_utterances": ["편의점 찾아줘"],
+      "match_keywords": ["편의점"],
+      "priority": 55,
+      "confidence": 0.9,
+      "required_slots": [],
+      "optional_slots": [],
+      "default_arguments": { "place_type": "convenience_store" },
+      "allowed_while_driving": true,
+      "risk_level": "low",
+      "state_updates": {},
+      "success_response_template": "{message}",
+      "clarification_question": null,
+      "blocked_response": null
+    },
+    {
+      "capability_id": "nearby.restroom",
+      "category": "nearby_place",
+      "intent": "FIND_NEARBY_PLACE",
+      "tool_name": "findNearbyPlace",
+      "display_name": "화장실 검색",
+      "description": "가까운 주유소를 찾는다.",
+      "example_utterances": ["화장실 찾아줘"],
+      "match_keywords": ["화장실"],
+      "priority": 55,
+      "confidence": 0.9,
+      "required_slots": [],
+      "optional_slots": [],
+      "default_arguments": { "place_type": "restroom" },
+      "allowed_while_driving": true,
+      "risk_level": "low",
       "state_updates": {},
       "success_response_template": "{message}",
       "clarification_question": null,

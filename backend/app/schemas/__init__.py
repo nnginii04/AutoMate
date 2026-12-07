@@ -75,6 +75,23 @@ class AgentRunRequest(BaseModel):
     vehicle_state: Dict[str, Any] = Field(default_factory=dict)
 
 
+StepOutcome = Literal["EXECUTE", "BLOCK", "CLARIFY", "FALLBACK", "NO_ACTION", "TOOL_FAIL"]
+
+
+class AgentStep(BaseModel):
+    """One command inside an utterance. A compound utterance has several."""
+
+    clause: str
+    intent: IntentType
+    capability_id: Optional[str] = None
+    slots: Dict[str, Any] = Field(default_factory=dict)
+    outcome: StepOutcome
+    tool_call: Optional[ToolCall] = None
+    tool_result: Optional[ToolResult] = None
+    message: str
+    reason: Optional[str] = None
+
+
 class AgentRunResponse(BaseModel):
     intent: IntentType
     slots: Dict[str, Any] = Field(default_factory=dict)
@@ -90,6 +107,12 @@ class AgentRunResponse(BaseModel):
     requires_clarification: bool = False
     safety_decision: Optional["SafetyDecision"] = None
     nlu_source: Literal["llm", "rule_based"] = "rule_based"
+    # Every executed call, in order. tool_call/tool_result above stay as the
+    # first one for backward compatibility with single-command clients.
+    tool_calls: List[ToolCall] = Field(default_factory=list)
+    tool_results: List[ToolResult] = Field(default_factory=list)
+    steps: List[AgentStep] = Field(default_factory=list)
+    negated: bool = False
 
 
 class ExecutionLogResponse(BaseModel):
@@ -133,6 +156,12 @@ class NLUResult(BaseModel):
     source: Literal["llm", "rule_based"] = "rule_based"
     parse_error: Optional[str] = None
     capability_id: Optional[str] = None
+    clause: Optional[str] = None
+    # "에어컨은 틀지 마": a capability was mentioned but must not be executed.
+    negated: bool = False
+    # "내비 꺼줘": understood, but no Tool can do it.
+    unsupported_reason: Optional[str] = None
+    off: bool = False
 
 
 class SafetyDecision(BaseModel):

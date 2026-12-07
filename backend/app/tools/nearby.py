@@ -24,6 +24,8 @@ class FindNearbyPlaceTool(VehicleTool[FindNearbyPlaceArgs]):
         "gas_station": "주유소",
         "charging_station": "충전소",
         "cafe": "카페",
+        "convenience_store": "편의점",
+        "restroom": "화장실(휴게소, 주유소 포함)",
     }
 
     def execute(self, arguments: FindNearbyPlaceArgs, vehicle_state: VehicleState) -> ToolResult:

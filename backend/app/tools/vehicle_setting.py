@@ -52,6 +52,15 @@ class ChangeVehicleSettingTool(VehicleTool[ChangeVehicleSettingArgs]):
                 updated_vehicle_state={"window_status": status},
             )
 
+        if setting in ("wiper", "wiper_mode", "wiper_status") and (
+            value == "off" or arguments.action == "off"
+        ):
+            return ToolResult(
+                success=True,
+                tool_name=self.name,
+                message="와이퍼를 껐습니다.",
+            )
+
         if setting in ("wiper", "wiper_mode"):
             return ToolResult(
                 success=True,

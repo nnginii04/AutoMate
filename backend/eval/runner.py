@@ -22,9 +22,7 @@ import app.models  # noqa: F401  (registers tables on Base.metadata)
 from app.config import Settings
 from app.database import Base
 
-# app.services must load before app.nlu: rule_based_nlu -> app.services -> agent_service -> app.nlu
-# is a circular chain that only resolves in this order (see eval/README.md, known issues).
-from app.services.agent_service import AgentService  # isort: skip
+from app.services.agent_service import AgentService
 from app.nlu import HybridNLU, LLMFunctionCallingNLU, LLMParseError, LLMRequestError, RuleBasedNLU
 from app.schemas import AgentRunRequest, NLUResult, VehicleState
 from app.services.vehicle_service import vehicle_state_store
@@ -139,6 +137,14 @@ class RecordingNLU:
         self.last_error = result.parse_error
         return result
 
+    def parse_many(self, user_input: str, vehicle_state: Optional[VehicleState] = None) -> List[NLUResult]:
+        self.last_error = None
+        if not hasattr(self.inner, "parse_many"):
+            return [self.parse(user_input, vehicle_state)]
+        results = self.inner.parse_many(user_input, vehicle_state)
+        self.last_error = next((r.parse_error for r in results if r.parse_error), None)
+        return results
+
 
 class PureLLMNLU:
     """LLM only. Parse or request errors become UNKNOWN instead of a rule fallback."""
@@ -151,6 +157,12 @@ class PureLLMNLU:
             return self.llm.parse(user_input, vehicle_state or VehicleState())
         except (LLMParseError, LLMRequestError) as exc:
             return NLUResult(intent="UNKNOWN", slots={}, confidence=0.0, source="llm", parse_error=str(exc))
+
+    def parse_many(self, user_input: str, vehicle_state: Optional[VehicleState] = None) -> List[NLUResult]:
+        try:
+            return self.llm.parse_many(user_input, vehicle_state or VehicleState())
+        except (LLMParseError, LLMRequestError) as exc:
+            return [NLUResult(intent="UNKNOWN", slots={}, confidence=0.0, source="llm", parse_error=str(exc))]
 
 
 def build_nlu(

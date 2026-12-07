@@ -15,13 +15,18 @@ logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """You are AutoMate, an in-vehicle AI assistant.
 Analyze the driver's utterance together with the current vehicle_state snapshot.
-Select at most one simulation tool via function calling when the request maps to a vehicle action.
+Call one simulation tool per requested vehicle action. If the driver asks for several actions in one
+sentence (e.g. "turn on the heater and close the window"), call one tool for each of them.
 All tools are simulation-only and must never claim to control real vehicle hardware.
 
 Guidelines:
 - Prefer a tool call when the user clearly wants climate, navigation, media, calls, status, nearby places, settings, or schedule.
 - Populate tool arguments with concrete values inferred from the utterance and context.
 - Leave required fields empty (do not guess) when the user did not specify destination, contact, etc.
+- If the driver tells you NOT to do something ("don't turn on the AC", "leave the window as it is"), do not call a tool for it.
+- If the driver corrects themselves ("not home, go to the office"), act only on the corrected request.
+- Turning something off is a real action: use mode "off" for climate, action "stop" for media, value "off" for wipers.
+- Never refuse for safety reasons yourself; a separate safety layer decides what may run while driving.
 - If the request is unrelated to in-vehicle assistance, do not call any tool.
 """
 
@@ -93,9 +98,12 @@ class LLMFunctionCallingNLU:
         self.model = model
 
     def parse(self, user_input: str, vehicle_state: VehicleState) -> NLUResult:
+        return self.parse_many(user_input, vehicle_state)[0]
+
+    def parse_many(self, user_input: str, vehicle_state: VehicleState) -> List[NLUResult]:
         text = user_input.strip()
         if not text:
-            return NLUResult(intent="UNKNOWN", slots={}, confidence=0.0, source="llm")
+            return [NLUResult(intent="UNKNOWN", slots={}, confidence=0.0, source="llm")]
 
         tools = self.tool_registry.to_openai_tools()
         messages = [
@@ -113,9 +121,12 @@ class LLMFunctionCallingNLU:
         ]
 
         payload = self.client.chat_completions(model=self.model, messages=messages, tools=tools)
-        return self._parse_completion(payload)
+        return self._parse_completion_many(payload)
 
     def _parse_completion(self, payload: Dict[str, Any]) -> NLUResult:
+        return self._parse_completion_many(payload)[0]
+
+    def _parse_completion_many(self, payload: Dict[str, Any]) -> List[NLUResult]:
         try:
             choices = payload.get("choices") or []
             if not choices:
@@ -128,9 +139,17 @@ class LLMFunctionCallingNLU:
                 tool_calls = [{"function": message["function_call"]}]
 
             if not tool_calls:
-                return NLUResult(intent="UNKNOWN", slots={}, confidence=0.45, source="llm")
+                return [NLUResult(intent="UNKNOWN", slots={}, confidence=0.45, source="llm")]
 
-            function = tool_calls[0].get("function") or {}
+            return [self._result_from_tool_call(call) for call in tool_calls]
+        except json.JSONDecodeError as exc:
+            raise LLMParseError(f"Invalid JSON in LLM tool arguments: {exc}") from exc
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMParseError(f"Malformed LLM response: {exc}") from exc
+
+    def _result_from_tool_call(self, call: Dict[str, Any]) -> NLUResult:
+        try:
+            function = call.get("function") or {}
             tool_name = function.get("name")
             if not tool_name:
                 raise LLMParseError("LLM tool call missing function name")

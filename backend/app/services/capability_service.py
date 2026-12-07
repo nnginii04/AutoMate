@@ -16,13 +16,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.schemas import IntentType, VehicleState
+from app.utterance import Clause
 
 CAPABILITIES_FILE = Path(__file__).resolve().parent.parent / "data" / "vehicle-capabilities.json"
 
 _MISSING_SENTINELS = frozenset({"", "unknown", "custom", "unspecified"})
 
 
-def normalize_text(text: str) -> tuple[str, str]:
+def normalize_text(text: str) -> tuple[str, str]:  # kept for backward compatibility
     """Return (normalized, compact) forms of a Korean utterance.
 
     - normalized: trimmed, lower-cased, single-spaced
@@ -42,19 +43,24 @@ _KNOWN_DESTINATIONS: dict[str, str] = {
     "부산역": "Busan Station",
 }
 
+# Deictic or generic words that look like a destination but name no place.
 _DESTINATION_STOPWORDS = frozenset(
-    {"목적지", "여기", "거기", "길", "내비", "네비", "경로", "그곳", ""}
+    {"목적지", "여기", "거기", "저기", "그쪽", "저쪽", "이쪽", "어디", "어디로", "길", "내비",
+     "네비", "경로", "그곳", "저곳", "거", "데", ""}
 )
 
 _DESTINATION_PATTERNS: tuple[str, ...] = (
     r"([가-힣a-z0-9]+?)(?:으로|로)가고싶",
-    r"([가-힣a-z0-9]+?)까지",
+    r"([가-힣a-z0-9]+?)까지(?:가|안내|길안내)",
     r"([가-힣a-z0-9]+?)(?:으로|로)가",
     r"([가-힣a-z0-9]+?)(?:으로|로)안내",
     r"([가-힣a-z0-9]+?)가자",
     r"([가-힣a-z0-9]+?)가줘",
+    r"([가-힣a-z0-9]+?)찍어",
     r"([가-힣a-z0-9]+?)안내",
 )
+
+_TRAILING_PARTICLE_RE = re.compile(r"(?:으로|로|에|까지|를|을)$")
 
 
 def extract_destination(compact: str) -> Optional[str]:
@@ -62,9 +68,9 @@ def extract_destination(compact: str) -> Optional[str]:
     for pattern in _DESTINATION_PATTERNS:
         match = re.search(pattern, compact)
         if match:
-            token = match.group(1).strip()
+            token = _TRAILING_PARTICLE_RE.sub("", match.group(1).strip())
             if token in _DESTINATION_STOPWORDS:
-                continue
+                return None  # a deictic target means "ask", not "guess"
             return _KNOWN_DESTINATIONS.get(token, token)
 
     for keyword, canonical in _KNOWN_DESTINATIONS.items():
@@ -74,6 +80,9 @@ def extract_destination(compact: str) -> Optional[str]:
     return None
 
 
+_CONTACT_STOPWORDS = frozenset({"누구", "누군가", "아무", "아무나", "아무한", "누가", "사람"})
+
+
 def extract_contact(compact: str) -> Optional[str]:
     """Extract a contact name from the compact text, or None if unclear."""
     if "엄마" in compact:
@@ -81,9 +90,18 @@ def extract_contact(compact: str) -> Optional[str]:
     if "아빠" in compact:
         return "father"
     for suffix in ("한테", "에게", "한대"):
-        match = re.search(rf"([가-힣]{{2,6}}){suffix}", compact)
+        match = re.search(rf"([가-힣]{{1,6}}){suffix}", compact)
         if match:
-            return match.group(1)
+            name = match.group(1)
+            if name in _CONTACT_STOPWORDS or len(name) < 2:
+                return None
+            return name
+    return None
+
+
+def extract_schedule_range(compact: str) -> Optional[str]:
+    if any(word in compact for word in ("이번주", "주간", "일주일", "이번한주", "금주")):
+        return "week"
     return None
 
 
@@ -104,6 +122,7 @@ class Capability:
     description: str
     example_utterances: List[str]
     match_keywords: List[str]
+    match_patterns: List[str]
     priority: int
     confidence: float
     required_slots: List[str]
@@ -115,6 +134,13 @@ class Capability:
     success_response_template: Optional[str]
     clarification_question: Optional[str]
     blocked_response: Optional[str]
+    # What "turn it off" means for this capability: a dict of argument
+    # overrides, "unsupported" (no Tool can do it), or None (no off form).
+    off_behavior: Any = None
+
+    @property
+    def off_unsupported(self) -> bool:
+        return self.off_behavior == "unsupported"
 
 
 @dataclass
@@ -122,6 +148,8 @@ class CapabilityMatch:
     capability: Capability
     slots: Dict[str, Any] = field(default_factory=dict)
     missing_required: List[str] = field(default_factory=list)
+    off: bool = False
+    unsupported_reason: Optional[str] = None
 
     @property
     def intent(self) -> IntentType:
@@ -157,6 +185,7 @@ def _load_capabilities() -> tuple[Capability, ...]:
                 description=item.get("description", ""),
                 example_utterances=list(item.get("example_utterances", [])),
                 match_keywords=list(item.get("match_keywords", [])),
+                match_patterns=list(item.get("match_patterns", [])),
                 priority=int(item.get("priority", 0)),
                 confidence=float(item.get("confidence", 0.9)),
                 required_slots=list(item.get("required_slots", [])),
@@ -168,6 +197,7 @@ def _load_capabilities() -> tuple[Capability, ...]:
                 success_response_template=item.get("success_response_template"),
                 clarification_question=item.get("clarification_question"),
                 blocked_response=item.get("blocked_response"),
+                off_behavior=item.get("off_behavior"),
             )
         )
     return tuple(capabilities)
@@ -191,16 +221,22 @@ class CapabilityService:
     def match(
         self, user_input: str, vehicle_state: Optional[VehicleState] = None
     ) -> Optional[CapabilityMatch]:
-        _, compact = normalize_text(user_input)
-        if not compact:
+        """Match a whole utterance as a single clause (no splitting)."""
+        clause = Clause.from_text(user_input)
+        if not clause.compact:
             return None
+        return self.match_clause(clause, vehicle_state)
 
+    def match_clause(
+        self, clause: Clause, vehicle_state: Optional[VehicleState] = None
+    ) -> Optional[CapabilityMatch]:
+        texts = (clause.compact, clause.match_text)
         best: Optional[tuple[int, int, float, Capability]] = None
         for cap in self._capabilities:
-            matched = [kw for kw in cap.match_keywords if kw and kw in compact]
-            if not matched:
+            hit = self._hit_length(cap, texts)
+            if not hit:
                 continue
-            score = (cap.priority, max(len(kw) for kw in matched), cap.confidence, cap)
+            score = (cap.priority, hit, cap.confidence, cap)
             if best is None or score[:3] > best[:3]:
                 best = score
 
@@ -208,9 +244,68 @@ class CapabilityService:
             return None
 
         capability = best[3]
-        slots = self._resolve_slots(capability, compact, vehicle_state)
-        missing = self.missing_required(capability, slots)
-        return CapabilityMatch(capability=capability, slots=slots, missing_required=missing)
+        slots = self._resolve_slots(capability, clause.match_text, vehicle_state)
+        off = clause.off and capability.off_behavior is not None
+        unsupported_reason = None
+        if off:
+            if capability.off_unsupported:
+                unsupported_reason = f"'{capability.display_name}' 끄기는 지원하지 않는 기능입니다."
+            else:
+                slots.update(capability.off_behavior)
+        missing = [] if off else self.missing_required(capability, slots)
+        return CapabilityMatch(
+            capability=capability,
+            slots=slots,
+            missing_required=missing,
+            off=off,
+            unsupported_reason=unsupported_reason,
+        )
+
+    @staticmethod
+    def _hit_length(cap: Capability, texts: tuple[str, ...]) -> int:
+        best = 0
+        for text in texts:
+            for kw in cap.match_keywords:
+                if kw and kw in text:
+                    best = max(best, len(kw))
+            for pattern in cap.match_patterns:
+                found = re.search(pattern, text)
+                if found:
+                    best = max(best, len(found.group(0)))
+        return best
+
+    # Arguments that tell capabilities sharing one Tool apart.
+    _DISCRIMINATORS = ("setting", "value", "action", "mode", "target", "place_type", "contact", "range")
+    _SETTING_ALIASES = {"window": "window_status", "wiper": "wiper_status"}
+
+    def resolve_tool_call(self, tool_name: str, arguments: Dict[str, Any]) -> Optional[Capability]:
+        """Map a Tool call that did not come from the catalog (e.g. LLM function
+        calling) back to its capability, so the catalog's driving policy applies
+        no matter which NLU produced the call."""
+        args = dict(arguments)
+        if args.get("setting") in self._SETTING_ALIASES:
+            args["setting"] = self._SETTING_ALIASES[args["setting"]]
+        if args.get("value") is None and args.get("status"):
+            args["value"] = args["status"]
+
+        best: Optional[tuple[int, int, Capability]] = None
+        for cap in self._capabilities:
+            if cap.tool_name != tool_name:
+                continue
+            defaults = dict(cap.default_arguments)
+            if defaults.get("setting") in self._SETTING_ALIASES:
+                defaults["setting"] = self._SETTING_ALIASES[defaults["setting"]]
+            keys = [k for k in self._DISCRIMINATORS if k in defaults and args.get(k) is not None]
+            if any(args[k] != defaults[k] for k in keys):
+                continue
+            matched = len(keys)
+            if matched == 0 and any(k in defaults for k in self._DISCRIMINATORS):
+                continue
+            # Ties go to the stricter policy: a capability blocked while driving wins.
+            score = (matched, 0 if cap.allowed_while_driving else 1, cap)
+            if best is None or score[:2] > best[:2]:
+                best = score
+        return best[2] if best else None
 
     def _resolve_slots(
         self,
@@ -229,6 +324,11 @@ class CapabilityService:
             contact = extract_contact(compact)
             if contact:
                 slots["contact"] = contact
+
+        elif capability.intent == "READ_SCHEDULE":
+            schedule_range = extract_schedule_range(compact)
+            if schedule_range:
+                slots["range"] = schedule_range
 
         elif capability.intent == "CONTROL_CLIMATE":
             temperature = extract_temperature(compact)

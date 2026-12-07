@@ -52,6 +52,27 @@ export type AgentRunRequest = {
   vehicle_state: Partial<VehicleState>;
 };
 
+export type StepOutcome =
+  | 'EXECUTE'
+  | 'BLOCK'
+  | 'CLARIFY'
+  | 'FALLBACK'
+  | 'NO_ACTION'
+  | 'TOOL_FAIL';
+
+/** One command inside an utterance; compound utterances have several. */
+export type AgentStep = {
+  clause: string;
+  intent: Intent;
+  capability_id?: string | null;
+  slots: Record<string, unknown>;
+  outcome: StepOutcome;
+  tool_call?: ToolCall | null;
+  tool_result?: ToolResult | null;
+  message: string;
+  reason?: string | null;
+};
+
 export type AgentRunResponse = {
   intent: Intent;
   slots: Record<string, unknown>;
@@ -66,4 +87,8 @@ export type AgentRunResponse = {
   fallback?: boolean;
   requires_clarification?: boolean;
   nlu_source?: 'llm' | 'rule_based';
+  tool_calls?: ToolCall[];
+  tool_results?: ToolResult[];
+  steps?: AgentStep[];
+  negated?: boolean;
 };

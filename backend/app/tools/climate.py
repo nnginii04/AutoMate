@@ -26,7 +26,10 @@ class SetClimateTool(VehicleTool[SetClimateArgs]):
         updates: Dict[str, Any] = {}
         mode = arguments.mode
 
-        if mode == "heating":
+        if mode == "off":
+            updates["air_conditioner_status"] = "off"
+            message = "공조(냉난방)를 껐습니다."
+        elif mode == "heating":
             updates["air_conditioner_status"] = "heating"
             updates["indoor_temperature"] = arguments.temperature
             message = f"실내 온도를 {int(arguments.temperature)}도로 올리고 난방을 켰습니다."

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import List, Optional
 
 from app.nlu.llm_function_calling import LLMFunctionCallingNLU, LLMParseError, LLMRequestError
 from app.nlu.rule_based_nlu import RuleBasedNLU
@@ -41,3 +41,21 @@ class HybridNLU:
                 return fallback
 
         return self.rule_based.parse(user_input, state)
+
+    def parse_many(
+        self, user_input: str, vehicle_state: Optional[VehicleState] = None
+    ) -> List[NLUResult]:
+        """One NLUResult per command (compound utterances yield several)."""
+        state = vehicle_state or VehicleState()
+
+        if self.llm_available:
+            try:
+                return self.llm_nlu.parse_many(user_input, state)
+            except (LLMParseError, LLMRequestError) as exc:
+                logger.warning("LLM NLU failed, falling back to rule-based NLU: %s", exc)
+                fallback = self.rule_based.parse_many(user_input, state)
+                for result in fallback:
+                    result.parse_error = str(exc)
+                return fallback
+
+        return self.rule_based.parse_many(user_input, state)

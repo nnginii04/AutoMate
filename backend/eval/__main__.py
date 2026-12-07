@@ -56,6 +56,7 @@ def cmd_run(args: argparse.Namespace) -> None:
             "test_sha256": test_hash,
             "test_hash_matches_manifest": matches,
             "limit": args.limit,
+            "label": args.label,
         }
     )
     out = Path(args.out) if args.out else _default_out(args.nlu, args.model)
@@ -91,6 +92,7 @@ def main() -> None:
     run.add_argument("--progress", action="store_true")
     run.add_argument("--delay", type=float, default=0.0, help="LLM 호출 사이 대기 초 (무료 API 분당 제한 대응)")
     run.add_argument("--timeout", type=float, default=120.0, help="LLM 요청 타임아웃 초 (느린 로컬 모델 대응)")
+    run.add_argument("--label", default=None, help="리포트 열 이름 (예: rule-v1). 버전 비교용")
     run.set_defaults(func=cmd_run)
 
     report = sub.add_parser("report", help="결과 파일들로 Markdown 리포트 생성")

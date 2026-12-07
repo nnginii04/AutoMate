@@ -74,11 +74,15 @@ export function AgentFlowTimeline({
       label: 'Safety',
       getValue: () => {
         if (!result) return null;
-        return result.safety_blocked ? 'Blocked' : 'Passed';
+        if (result.safety_blocked) return 'Blocked';
+        const steps = result.steps ?? [];
+        const blocked = steps.filter((step) => step.outcome === 'BLOCK').length;
+        return blocked > 0 ? `Partly blocked (${blocked}/${steps.length})` : 'Passed';
       },
       getStatus: () => {
         if (!result) return 'idle';
-        return result.safety_blocked ? 'warning' : 'success';
+        const partlyBlocked = (result.steps ?? []).some((step) => step.outcome === 'BLOCK');
+        return result.safety_blocked || partlyBlocked ? 'warning' : 'success';
       },
     },
     {
@@ -86,7 +90,8 @@ export function AgentFlowTimeline({
       label: 'Tool',
       getValue: () => {
         if (!result) return null;
-        return result.tool_call?.name ?? 'No tool';
+        const calls = result.tool_calls?.length ? result.tool_calls : result.tool_call ? [result.tool_call] : [];
+        return calls.length ? calls.map((call) => call.name).join(' + ') : 'No tool';
       },
       getStatus: () => {
         if (!result) return 'idle';

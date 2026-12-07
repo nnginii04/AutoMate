@@ -77,6 +77,8 @@ def fmt(value: Any) -> str:
 
 def run_label(result: Dict[str, Any]) -> str:
     meta = result["meta"]
+    if meta.get("label"):
+        return meta["label"]
     label = meta["nlu_mode"]
     if meta.get("model"):
         label += f" ({meta['model']})"
